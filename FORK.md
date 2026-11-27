@@ -4,7 +4,7 @@
 
 ## 功能差異
 
-1. **MAC HEALTH 區塊**（右鍵 HUD）：記憶體（free%＋swap）與磁碟（可用 GB）兩條紅黃綠額度條＋輕/重/極端三档清理方案選擇器，全部可清項目一次列出、勾選後批次執行。資料與執行全部來自搭配 daemon `resource_guard.py`（ether-projects monorepo，每 60 秒寫 `~/.resource-guard/status.json`）；本 app 只讀快照、把勾選的 id 傳回 `resource_guard.py --apply --ids`，白名單與執行永遠在 Python 端，Swift 繞不過。
+1. **MAC HEALTH 區塊**（右鍵 HUD）：記憶體（free%＋swap）與磁碟（可用 GB）兩條紅黃綠額度條；點健康列先浮出小清理按鈕，再開對應面板。記憶體清理列出可關閉的大型 App 與可重啟的白名單背景服務（預設不勾）；磁碟清理保留輕/重/極端三档方案，hover 可預覽內容，勾選後批次執行。資料與執行全部來自搭配 daemon `resource_guard.py`（ether-projects monorepo，每 60 秒寫 `~/.resource-guard/status.json`）；本 app 只讀快照、把勾選的 id 傳回 `resource_guard.py --apply --ids`，白名單與執行永遠在 Python 端，Swift 繞不過。
 2. **選單列圖示圓點**：紅/黃/綠小圓點常駐，不點開就知道 Mac 健康狀態；popover 加兩行精簡健康條。
 3. **OpenCode Go quota**：NativeUsageProbe 第三個 provider，打 `opencode.ai/zen/go/v1/usage`（rolling 5h/weekly/monthly 三窗），用 `~/.local/share/opencode/auth.json` 的 opencode-go key。原有 Claude／Codex probe 不變。HUD 折疊上限 2→3。
 4. **HUD 移除四格統計**：Today/Streak/Lifetime/Sessions 不再佔 HUD（本來就在 Care tab）；Burn 7 days＋Est. cost 從 HUD 移進 Care tab「Token burn」。
