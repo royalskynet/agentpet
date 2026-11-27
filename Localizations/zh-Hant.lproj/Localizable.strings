@@ -383,67 +383,67 @@
 "Pet reacts to rate limits, token usage, hunger, and streaks." = "寵物會對速率限制、token 用量、飢餓度和連續天數作出反應。";
 
 /* Reactive bubbles — rate limit */
-"Usage is climbing~" = "用量開始升喇～";
-"Take it easy, no rush" = "慢慢嚟，唔急";
-"Keep an eye on quota" = "留意下 quota";
-"Rate limit running low…" = "Rate limit 快見底…";
-"Use sparingly!" = "要慳住用喇！";
-"Quota getting thin" = "Quota 唔多喇";
-"Almost out of quota 😰" = "差唔多冇 quota 喇 😰";
-"Maybe take a break…" = "停一停吖…";
-"Quota nearly spent" = "Quota 幾乎用完";
+"Usage is climbing~" = "用量開始上升了～";
+"Take it easy, no rush" = "慢慢來，不急";
+"Keep an eye on quota" = "留意一下 quota";
+"Rate limit running low…" = "Rate limit 快用完了…";
+"Use sparingly!" = "要省著用了！";
+"Quota getting thin" = "Quota 不多了";
+"Almost out of quota 😰" = "快沒 quota 了 😰";
+"Maybe take a break…" = "休息一下吧…";
+"Quota nearly spent" = "Quota 幾乎用完了";
 
 /* Reactive bubbles — daily tokens */
-"Burned quite a few tokens today~" = "今日燒咗唔少 token～";
-"Eaten a lot of tokens" = "食咗好多 token 喇";
+"Burned quite a few tokens today~" = "今天燒了不少 token～";
+"Eaten a lot of tokens" = "吃掉了好多 token";
 "Token usage rising" = "Token 消耗上升中";
 "Big appetite mode!" = "大胃王模式！";
-"Great appetite today~" = "今日胃口好好～";
-"Tokens going fast" = "Token 食得好快";
-"Token usage off the charts today 🔥" = "今日 token 用量爆炸 🔥";
+"Great appetite today~" = "今天胃口很好～";
+"Tokens going fast" = "Token 消耗得很快";
+"Token usage off the charts today 🔥" = "今天 token 用量爆表 🔥";
 "Token burn is extreme!" = "Token 消耗超高！";
-"Heavy burn today" = "今日 burn 好勁";
+"Heavy burn today" = "今天 token 消耗很猛";
 
 /* Reactive bubbles — session count */
-"5 agents running at once~" = "5 個 agent 齊開～";
-"Lots of agents at work" = "好多 agent 喺度做嘢";
-"Parallelism is up" = "並行度唔低";
+"5 agents running at once~" = "5 個 Agent 同時在跑～";
+"Lots of agents at work" = "好多 Agent 在工作中";
+"Parallelism is up" = "同時跑的任務變多了";
 "Command center mode 😳" = "指揮中心模式 😳";
-"So many sessions!" = "咁多 session！";
+"So many sessions!" = "這麼多 session！";
 "Full throttle" = "全力運作中";
 
 /* Reactive bubbles — hunger */
-"A little hungry…" = "有少少肚餓…";
-"Hmm… want food" = "嗯…想食嘢";
-"Tummy rumbling" = "肚子打鼓";
-"Haven't been fed in a while 😢" = "好耐冇餵我喇 😢";
-"Hungry…" = "肚餓…";
-"Want food…" = "想食嘢…";
-"Where did you go… 😭" = "你去咗邊… 😭";
-"About to faint from hunger" = "快要餓暈喇";
-"So hungry" = "好肚餓啊";
+"A little hungry…" = "有點餓了…";
+"Hmm… want food" = "嗯…想吃東西";
+"Tummy rumbling" = "肚子咕嚕叫";
+"Haven't been fed in a while 😢" = "好久沒餵我了 😢";
+"Hungry…" = "肚子餓…";
+"Want food…" = "想吃東西…";
+"Where did you go… 😭" = "你去哪裡了… 😭";
+"About to faint from hunger" = "快要餓暈了";
+"So hungry" = "好餓啊";
 
 /* Reactive bubbles — streak */
-"Days in a row! Keep going" = "連續幾日！繼續加油";
-"Going strong~" = "連續好幾日～";
-"Keeping it up" = "堅持緊";
-"A whole week straight!" = "成個禮拜冇斷過！";
+"Days in a row! Keep going" = "連續好幾天！繼續加油";
+"Going strong~" = "連續紀錄保持中～";
+"Keeping it up" = "繼續保持中";
+"A whole week straight!" = "整整一週沒中斷！";
 "Such persistence~" = "好有毅力～";
-"So consistent" = "太穩定喇";
+"So consistent" = "太穩定了";
 "Legendary streak!" = "傳說級連續！";
-"Incredible!" = "太強喇！";
+"Incredible!" = "太強了！";
 "Unstoppable" = "無人能擋";
 
 /* Reactive bubbles — daily meals */
-"Lots of sessions today~" = "今日完成好多 session～";
-"Good productivity" = "效率唔錯";
-"Got quite a bit done" = "做咗唔少嘢";
-"Fifty sessions! Efficiency beast" = "半百 session！效率怪物";
+"Lots of sessions today~" = "今天完成了好多 session～";
+"Good productivity" = "效率不錯";
+"Got quite a bit done" = "完成了不少事";
+"Fifty sessions! Efficiency beast" = "50 個 session！效率怪物";
 "50+!" = "50+！";
-"Super productive" = "超高產";
-"Over 100! Not sleeping today?" = "破百！你今日唔駛瞓？";
+"Super productive" = "效率超高";
+"Over 100! Not sleeping today?" = "破百！今天不睡了嗎？";
 "100+ sessions!" = "100+ session！";
-"Superhuman" = "超人嚟嘅";
+"Superhuman" = "簡直是超人";
 
 /* HUD footer */
 "Settings" = "設定";
