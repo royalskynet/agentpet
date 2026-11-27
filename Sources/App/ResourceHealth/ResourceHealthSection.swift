@@ -1,9 +1,9 @@
 import SwiftUI
 
 /// The replacement for the token-burn / cost blocks in the stats HUD:
-/// two quota-style health bars (memory + disk) plus the three-tier cleanup
-/// plan picker. Everything displayed comes straight from the guard's
-/// status.json; this view recomputes nothing.
+/// two quota-style health bars (memory + disk) plus the cleanup panels they
+/// open. Everything displayed comes straight from the guard's status.json;
+/// this view recomputes nothing.
 struct ResourceHealthSection: View {
     @ObservedObject private var store = ResourceStatusStore.shared
 
@@ -15,7 +15,14 @@ struct ResourceHealthSection: View {
         "extreme": NSLocalizedString("極端", comment: "cleanup tier"),
     ]
 
-    @State private var cleanupExpanded = false
+    /// Which small cleanup button is visible, and which cleanup panel is open.
+    private enum CleanupMode {
+        case memory
+        case disk
+    }
+
+    @State private var selectedCleanup: CleanupMode?
+    @State private var openCleanup: CleanupMode?
     @State private var selectedTier = "light"
     @State private var checked: Set<String> = []
     @State private var running = false
@@ -29,8 +36,19 @@ struct ResourceHealthSection: View {
 
             if let status = store.status, !store.isStale {
                 memoryBar(status)
+                if openCleanup != .memory && selectedCleanup == .memory {
+                    cleanupButton(.memory, in: status)
+                }
+                if openCleanup == .memory {
+                    memoryPanel(status)
+                }
                 diskBar(status)
-                cleanupControls(status)
+                if openCleanup != .disk && selectedCleanup == .disk {
+                    cleanupButton(.disk, in: status)
+                }
+                if openCleanup == .disk {
+                    diskPanel(status)
+                }
             } else {
                 HStack(spacing: 5) {
                     Circle().fill(Color.gray).frame(width: 5, height: 5)
@@ -41,94 +59,179 @@ struct ResourceHealthSection: View {
         }
     }
 
+    // MARK: - Health bars (cleanup entry points)
+
     private func memoryBar(_ s: ResourceStatus) -> some View {
         let used = 1 - s.memory.freePct / 100
         let trailing = String(format: NSLocalizedString("%d%% free · swap 剩 %.1fG", comment: ""),
                               Int(s.memory.freePct.rounded()), s.memory.swapFreeGb)
-        return HealthBar(label: NSLocalizedString("記憶體", comment: "memory"), fraction: used,
-                         tier: s.memory.tier, trailing: trailing)
+        return Button {
+            toggleCleanup(.memory)
+        } label: {
+            HealthBar(label: NSLocalizedString("記憶體", comment: "memory"), fraction: used,
+                      tier: s.memory.tier, trailing: trailing)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(NSLocalizedString("點一下顯示記憶體清理按鈕。", comment: "memory cleanup entry tooltip"))
     }
 
     private func diskBar(_ s: ResourceStatus) -> some View {
         let used = s.disk.totalGb > 0 ? 1 - s.disk.freeGb / s.disk.totalGb : 0
         let trailing = String(format: NSLocalizedString("%.0fG 可用", comment: "disk free"), s.disk.freeGb)
-        return HealthBar(label: NSLocalizedString("磁碟", comment: "disk"), fraction: used,
-                         tier: s.disk.tier, trailing: trailing)
+        return Button {
+            toggleCleanup(.disk)
+        } label: {
+            HealthBar(label: NSLocalizedString("磁碟", comment: "disk"), fraction: used,
+                      tier: s.disk.tier, trailing: trailing)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(NSLocalizedString("點一下顯示磁碟清理按鈕。", comment: "disk cleanup entry tooltip"))
     }
 
-    // MARK: - Cleanup plans
+    private func toggleCleanup(_ mode: CleanupMode) {
+        withAnimation(.easeInOut(duration: 0.15)) {
+            guard selectedCleanup != mode else {
+                selectedCleanup = nil
+                openCleanup = nil
+                return
+            }
+            selectedCleanup = mode
+            openCleanup = nil
+        }
+    }
+
+    private func cleanupButton(_ mode: CleanupMode, in s: ResourceStatus) -> some View {
+        HStack {
+            Spacer()
+            Button {
+                withAnimation(.easeInOut(duration: 0.15)) {
+                    openCleanup = mode
+                    switch mode {
+                    case .memory:
+                        checked = []
+                        resultNote = nil
+                    case .disk:
+                        selectTier(selectedTier, in: s)
+                    }
+                }
+            } label: {
+                Text(mode == .memory ? "清理記憶體⋯" : "清理磁碟⋯")
+                    .font(.system(size: 10, weight: .medium))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.white.opacity(0.6))
+            .help(mode == .memory
+                  ? NSLocalizedString("會列出可關閉的大型 App 與可重啟的背景服務；關閉 App 前未存內容可能遺失。", comment: "memory cleanup button tooltip")
+                  : NSLocalizedString("顯示可清理的磁碟項目。", comment: "disk cleanup button tooltip"))
+        }
+    }
+
+    // MARK: - Cleanup plan items
+
+    /// Large apps and approved background services belong to memory cleanup.
+    private func memoryItems(_ s: ResourceStatus) -> [PlanItem] {
+        (s.plans["extreme"] ?? []).filter { $0.kind == "app" || $0.kind == "service-restart" }
+    }
+
+    /// Keep app and service actions out of disk cleanup.
+    private func diskItems(_ s: ResourceStatus, tier: String) -> [PlanItem] {
+        (s.plans[tier] ?? []).filter { ["cache-cmd", "cache-dir", "disk-major"].contains($0.kind) }
+    }
+
+    // MARK: - Cleanup panels
 
     @ViewBuilder
-    private func cleanupControls(_ s: ResourceStatus) -> some View {
-        if !cleanupExpanded {
-            HStack {
-                Spacer()
+    private func memoryPanel(_ s: ResourceStatus) -> some View {
+        let items = memoryItems(s)
+        VStack(alignment: .leading, spacing: 5) {
+            panelHeader("記憶體清理")
+
+            Text("這裡是關閉大型 App 或重啟白名單背景服務來釋放記憶體，不是直接清空 RAM。")
+                .font(.system(size: 9)).foregroundStyle(.white.opacity(0.45))
+
+            if items.isEmpty {
+                Text("目前沒有可關閉的大型 App 或可重啟的背景服務")
+                    .font(.system(size: 9)).foregroundStyle(.white.opacity(0.45))
+            } else {
+                ForEach(items) { item in
+                    itemRow(item)
+                }
+                runRow(items)
+            }
+            resultNoteView()
+        }
+    }
+
+    @ViewBuilder
+    private func diskPanel(_ s: ResourceStatus) -> some View {
+        let items = diskItems(s, tier: selectedTier)
+        VStack(alignment: .leading, spacing: 5) {
+            panelHeader("磁碟清理")
+
+            tierSelector(s)
+
+            if items.isEmpty {
+                Text("這一檔沒有可清項目")
+                    .font(.system(size: 9)).foregroundStyle(.white.opacity(0.45))
+            } else {
+                ForEach(items) { item in
+                    itemRow(item)
+                }
+                runRow(items)
+            }
+            resultNoteView()
+        }
+    }
+
+    private func panelHeader(_ title: LocalizedStringKey) -> some View {
+        HStack(spacing: 5) {
+            Text(title)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.75))
+            Spacer()
+            Button {
+                withAnimation(.easeInOut(duration: 0.15)) { openCleanup = nil }
+            } label: {
+                Image(systemName: "chevron.up")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.55))
+                    .frame(width: 16, height: 12)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("收起清理")
+        }
+    }
+
+    private func runRow(_ items: [PlanItem]) -> some View {
+        HStack {
+            Text(verbatim: totalText(items))
+                .font(.system(size: 9)).foregroundStyle(.white.opacity(0.45))
+            Spacer()
+            if running {
+                ProgressView().controlSize(.small)
+            } else {
                 Button {
-                    withAnimation(.easeInOut(duration: 0.15)) { cleanupExpanded = true }
-                    selectTier(selectedTier, in: s)
+                    runCleanup(items)
                 } label: {
-                    Text("清理磁碟⋯")
-                        .font(.system(size: 10, weight: .medium))
+                    Text("執行清理")
+                        .font(.system(size: 10, weight: .semibold))
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(.white.opacity(0.6))
-                .help(NSLocalizedString("清理主要是在釋放磁碟空間，不是直接清記憶體；極端方案可能包含關閉大型 App 來釋放記憶體。", comment: "cleanup entry tooltip"))
+                .foregroundStyle(.orange)
+                .disabled(checked.isEmpty)
             }
-        } else {
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 5) {
-                    Text("磁碟清理")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.75))
-                    Spacer()
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.15)) { cleanupExpanded = false }
-                    } label: {
-                        Image(systemName: "chevron.up")
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.55))
-                            .frame(width: 16, height: 12)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help("收起清理")
-                }
+        }
+    }
 
-                tierSelector(s)
-
-                let items = s.plans[selectedTier] ?? []
-                if items.isEmpty {
-                    Text("這一檔沒有可清項目")
-                        .font(.system(size: 9)).foregroundStyle(.white.opacity(0.45))
-                } else {
-                    ForEach(items) { item in
-                        itemRow(item)
-                    }
-                    HStack {
-                        Text(verbatim: totalText(items))
-                            .font(.system(size: 9)).foregroundStyle(.white.opacity(0.45))
-                        Spacer()
-                        if running {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            Button {
-                                runCleanup(items)
-                            } label: {
-                                Text("執行清理")
-                                    .font(.system(size: 10, weight: .semibold))
-                            }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(.orange)
-                            .disabled(checked.isEmpty)
-                        }
-                    }
-                }
-                if let resultNote {
-                    Text(verbatim: resultNote)
-                        .font(.system(size: 9)).foregroundStyle(.white.opacity(0.55))
-                        .lineLimit(2)
-                }
-            }
+    @ViewBuilder
+    private func resultNoteView() -> some View {
+        if let resultNote {
+            Text(verbatim: resultNote)
+                .font(.system(size: 9)).foregroundStyle(.white.opacity(0.55))
+                .lineLimit(2)
         }
     }
 
@@ -160,7 +263,7 @@ struct ResourceHealthSection: View {
     }
 
     private func pickerLabel(_ key: String, in s: ResourceStatus) -> String {
-        let items = s.plans[key] ?? []
+        let items = diskItems(s, tier: key)
         let total = items.reduce(0.0) { $0 + ($1.sizeMb ?? 0) }
         let base = Self.tierLabels[key] ?? key
         guard total > 0 else { return base }
@@ -204,12 +307,12 @@ struct ResourceHealthSection: View {
         let intro: String
         switch key {
         case "extreme":
-            intro = NSLocalizedString("極端：包含磁碟大項；也可能包含關閉大型 App 來釋放記憶體。", comment: "extreme tier tooltip")
+            intro = NSLocalizedString("極端：包含磁碟大項；關閉大型 App 請用記憶體清理。", comment: "extreme tier tooltip")
         default:
             intro = NSLocalizedString("主要清掉可重建的磁碟快取，不會直接清記憶體。", comment: "light/heavy tier tooltip")
         }
 
-        let items = s.plans[key] ?? []
+        let items = diskItems(s, tier: key)
         guard !items.isEmpty else {
             return intro + "\n" + NSLocalizedString("目前沒有可清項目", comment: "empty tier tooltip")
         }
@@ -229,7 +332,7 @@ struct ResourceHealthSection: View {
         selectedTier = key
         // Every item in the tier starts checked: the point of the batch design
         // is one confirmation for the whole plan, with opt-out per item.
-        checked = Set((s.plans[key] ?? []).map(\.id))
+        checked = Set(diskItems(s, tier: key).map(\.id))
         resultNote = nil
     }
 
