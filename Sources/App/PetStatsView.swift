@@ -239,7 +239,7 @@ struct PetStatsView: View {
     @State private var limitsExpanded = false
     /// Providers shown before "Show more": each has one bar per window, so the
     /// card gets tall quickly on a small screen.
-    private static let collapsedProviders = 2
+    private static let collapsedProviders = 3
 
     @ViewBuilder private var usageBlock: some View {
         let providers = visibility.visible(NativeUsageProbe.combined())
