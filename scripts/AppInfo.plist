@@ -54,9 +54,7 @@
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>SUEnableAutomaticChecks</key>
-	<true/>
-	<key>SUFeedURL</key>
-	<string>https://ntd4996.github.io/agentpet/appcast.xml</string>
+	<false/>
 	<key>SUPublicEDKey</key>
 	<string>2wE8euYD3TUI39c6UhWHbYlhHpXkeM5NiJTJywrm0xQ=</string>
 </dict>
