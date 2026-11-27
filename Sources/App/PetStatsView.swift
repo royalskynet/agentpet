@@ -43,9 +43,7 @@ struct PetStatsView: View {
             xpBlock(state)
             achievementBlock
             statGrid(state)
-            trendBlock(state)
-            costBlock
-            AgentUsageRows(limit: 3)
+            ResourceHealthSection()
             usageBlock
             if let last = state.lastFedAt {
                 HStack {
@@ -263,52 +261,6 @@ struct PetStatsView: View {
     }
 
     // MARK: - 7-day trend
-
-    private func trendBlock(_ state: PetCareState) -> some View {
-        let series = PetCare.recentDays(state: state, now: Date())
-        let peak = max(series.map(\.tokens).max() ?? 0, 1)
-        return VStack(alignment: .leading, spacing: 5) {
-            HStack {
-                Text("Burn, last 7 days")
-                    .font(.system(size: 9, weight: .semibold)).tracking(0.8)
-                    .foregroundStyle(.white.opacity(0.35))
-                Spacer()
-                Text(verbatim: CareFormat.tokens(series.map(\.tokens).reduce(0, +)))
-                    .font(.system(size: 9, weight: .semibold)).foregroundStyle(.white.opacity(0.55))
-            }
-            HStack(alignment: .bottom, spacing: 5) {
-                ForEach(Array(series.enumerated()), id: \.offset) { i, day in
-                    VStack(spacing: 2) {
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(i == series.count - 1 ? stageColor : stageColor.opacity(0.4))
-                            .frame(height: max(3, CGFloat(day.tokens) / CGFloat(peak) * 34))
-                            .frame(maxWidth: .infinity)
-                        Text(verbatim: day.label)
-                            .font(.system(size: 8)).foregroundStyle(.white.opacity(0.35))
-                    }
-                }
-            }
-            .frame(height: 48, alignment: .bottom)
-        }
-    }
-
-    // MARK: - Cost
-
-    private var costBlock: some View {
-        HStack {
-            Text("Est. cost (Claude)")
-                .font(.system(size: 9, weight: .semibold)).tracking(0.8)
-                .foregroundStyle(.white.opacity(0.35))
-            Spacer()
-            Text(verbatim: String(format: NSLocalizedString("Today %@ · Month %@", comment: "cost row: today / this month estimate"),
-                                   Self.costString(usageStore.todayCostUSD), Self.costString(usageStore.monthlyCostUSD)))
-                .font(.system(size: 9, weight: .semibold)).foregroundStyle(.white.opacity(0.55))
-        }
-    }
-
-    private static func costString(_ usd: Double) -> String {
-        String(format: "$%.2f", usd)
-    }
 
     // MARK: - Usage / limits
 

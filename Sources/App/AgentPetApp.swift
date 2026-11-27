@@ -52,6 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppDaemon.shared.start()
         OpenUsageClient.shared.start()
         NativeUsageProbe.shared.start()
+        ResourceStatusStore.shared.start()
         CareSyncController.shared.start()
         BreakReminderController.shared.start()
         SettingsModel.shared.migrateInstalledHooksIfNeeded()

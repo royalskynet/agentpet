@@ -24,6 +24,8 @@ struct MenuContentView: View {
             divider
             careSection
             divider
+            healthSection
+            divider
             agentSection
             divider
             controls
@@ -125,6 +127,33 @@ struct MenuContentView: View {
             format: NSLocalizedString("Today %@ tokens · %d meals", comment: "popover care today line"),
             label, care.current.mealsToday
         )
+    }
+
+    // MARK: Mac health (resource-guard snapshot)
+
+    @ObservedObject private var healthStore = ResourceStatusStore.shared
+
+    private var healthSection: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let s = healthStore.status, !healthStore.isStale {
+                HealthBar(label: NSLocalizedString("記憶體", comment: "memory"),
+                          fraction: 1 - s.memory.freePct / 100,
+                          tier: s.memory.tier,
+                          trailing: String(format: NSLocalizedString("%d%% free", comment: ""), Int(s.memory.freePct.rounded())))
+                HealthBar(label: NSLocalizedString("磁碟", comment: "disk"),
+                          fraction: s.disk.totalGb > 0 ? 1 - s.disk.freeGb / s.disk.totalGb : 0,
+                          tier: s.disk.tier,
+                          trailing: String(format: NSLocalizedString("%.0fG 可用", comment: "disk free"), s.disk.freeGb))
+            } else {
+                HStack(spacing: 5) {
+                    Circle().fill(Color.gray).frame(width: 5, height: 5)
+                    Text("resource-guard offline")
+                        .font(.system(size: 9)).foregroundStyle(.white.opacity(0.45))
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
     }
 
     // MARK: Agents

@@ -46,6 +46,9 @@ final class StatusBarController: NSObject, ObservableObject {
     /// Recomputes the menu bar title (called when the chat line changes).
     func refreshTitle() { updateStatus(lastSessions) }
 
+    /// Re-renders the menu bar icon when the resource-guard health tier changes.
+    func refreshHealthDot() { updateStatus(lastSessions) }
+
     func start() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.button?.image = Self.menuBarImage(count: nil, waiting: false)
@@ -95,9 +98,9 @@ final class StatusBarController: NSObject, ObservableObject {
         button.title = ""
         if showCount, hasAgents {
             let count = waiting > 0 ? waiting : running
-            button.image = Self.menuBarImage(count: count, waiting: waiting > 0)
+            button.image = Self.menuBarImage(count: count, waiting: waiting > 0, healthTier: ResourceStatusStore.shared.healthTier)
         } else {
-            button.image = Self.menuBarImage(count: nil, waiting: false)
+            button.image = Self.menuBarImage(count: nil, waiting: false, healthTier: ResourceStatusStore.shared.healthTier)
         }
 
         refreshChatBubble()
@@ -109,43 +112,78 @@ final class StatusBarController: NSObject, ObservableObject {
     /// digit never sits high or low relative to the icon).
     private static var cachedMenuBarCount: Int? = -1
     private static var cachedMenuBarWaiting = false
+    private static var cachedMenuBarTier = ""
+    private static var cachedMenuBarDark = false
     private static var cachedMenuBarImage: NSImage?
 
-    private static func menuBarImage(count: Int?, waiting: Bool) -> NSImage? {
+    private static func menuBarImage(count: Int?, waiting: Bool, healthTier: String? = nil) -> NSImage? {
+        let tierKey = healthTier ?? "-"
+        let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         if count == cachedMenuBarCount, waiting == cachedMenuBarWaiting,
+           tierKey == cachedMenuBarTier, dark == cachedMenuBarDark,
            let cached = cachedMenuBarImage { return cached }
 
         guard let paw = NSImage(systemSymbolName: "pawprint.fill", accessibilityDescription: "AgentPet") else { return nil }
 
-        guard let count else {
+        // No count and no health dot: the original plain template paw.
+        guard count != nil || healthTier != nil else {
             paw.isTemplate = true
             cachedMenuBarCount = nil
             cachedMenuBarWaiting = false
+            cachedMenuBarTier = "-"
+            cachedMenuBarDark = dark
             cachedMenuBarImage = paw
             return paw
         }
 
+        let dotColor: NSColor? = healthTier.map { tier in
+            switch tier {
+            case "FATAL", "RED": return .systemRed
+            case "YELLOW": return .systemOrange
+            default: return .systemGreen
+            }
+        }
+        // A dotted or waiting image is non-template, so the paw and digit need
+        // an explicit colour that survives on both menu bar appearances.
+        let inkColor: NSColor = dark ? .white : .black
+
         let font = NSFont.systemFont(ofSize: 13, weight: .bold)
-        let text = "\(count)" as NSString
-        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.black]
-        let textSize = text.size(withAttributes: attrs)
+        let text = count.map { "\($0)" } ?? ""
+        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: inkColor]
+        let textSize = (text as NSString).size(withAttributes: attrs)
         let pawSize = paw.size
-        let gap: CGFloat = 3
-        let w = ceil(pawSize.width + gap + textSize.width)
+        let gap: CGFloat = count == nil ? 0 : 3
+        let dotDiameter: CGFloat = dotColor == nil ? 0 : 5
+        let w = ceil(pawSize.width + (count == nil ? 0 : gap + textSize.width))
         let h = ceil(max(pawSize.height, textSize.height))
 
         let img = NSImage(size: NSSize(width: w, height: h))
         img.lockFocus()
         paw.draw(in: NSRect(x: 0, y: (h - pawSize.height) / 2, width: pawSize.width, height: pawSize.height))
-        text.draw(at: NSPoint(x: pawSize.width + gap, y: (h - textSize.height) / 2), withAttributes: attrs)
+        if waiting || dotColor != nil {
+            inkColor.set()
+            NSRect(x: 0, y: 0, width: pawSize.width, height: h).fill(using: .sourceAtop)
+        }
+        if count != nil {
+            (text as NSString).draw(at: NSPoint(x: pawSize.width + gap, y: (h - textSize.height) / 2), withAttributes: attrs)
+        }
         if waiting {
             NSColor.systemOrange.set()
             NSRect(x: 0, y: 0, width: w, height: h).fill(using: .sourceAtop)
         }
+        // The dot is drawn last so neither the waiting fill nor the paw ink
+        // recolour can touch it.
+        if let dotColor {
+            dotColor.set()
+            let rect = NSRect(x: w - dotDiameter, y: 0, width: dotDiameter, height: dotDiameter)
+            NSBezierPath(ovalIn: rect).fill()
+        }
         img.unlockFocus()
-        img.isTemplate = !waiting
+        img.isTemplate = !waiting && dotColor == nil
         cachedMenuBarCount = count
         cachedMenuBarWaiting = waiting
+        cachedMenuBarTier = tierKey
+        cachedMenuBarDark = dark
         cachedMenuBarImage = img
         return img
     }

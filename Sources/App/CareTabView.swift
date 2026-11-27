@@ -6,6 +6,7 @@ import AgentPetCore
 struct CareTabView: View {
     @ObservedObject private var care = PetCareController.shared
     @ObservedObject private var usage = OpenUsageClient.shared
+    @ObservedObject private var usageStore = ProjectUsageStore.shared
     @ObservedObject private var probe = NativeUsageProbe.shared
     @ObservedObject private var visibility = UsageVisibility.shared
     @ObservedObject private var sync = CareSyncController.shared
@@ -108,6 +109,42 @@ struct CareTabView: View {
             Section("Lifetime") {
                 LabeledContent("Total tokens eaten", value: CareFormat.plain(care.current.totalTokens))
                 LabeledContent("Total sessions", value: "\(care.current.totalMeals)")
+            }
+
+            Section("Token burn") {
+                let series = PetCare.recentDays(state: care.current, now: Date())
+                let peak = max(series.map(\.tokens).max() ?? 0, 1)
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack {
+                        Text("Burn, last 7 days")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Text(verbatim: CareFormat.tokens(series.map(\.tokens).reduce(0, +)))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    HStack(alignment: .bottom, spacing: 5) {
+                        ForEach(Array(series.enumerated()), id: \.offset) { i, day in
+                            VStack(spacing: 2) {
+                                RoundedRectangle(cornerRadius: 2)
+                                    .fill(i == series.count - 1 ? stageColor : stageColor.opacity(0.4))
+                                    .frame(height: max(3, CGFloat(day.tokens) / CGFloat(peak) * 34))
+                                    .frame(maxWidth: .infinity)
+                                Text(verbatim: day.label)
+                                    .font(.system(size: 8)).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .frame(height: 48, alignment: .bottom)
+                    HStack {
+                        Text("Est. cost (Claude)")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Text(verbatim: String(format: NSLocalizedString("Today %@ · Month %@", comment: ""),
+                                              Self.costString(usageStore.todayCostUSD), Self.costString(usageStore.monthlyCostUSD)))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.vertical, 4)
             }
 
             AgentUsageSection()
@@ -327,6 +364,10 @@ struct CareTabView: View {
     // MARK: - Derived display
 
     private var stageIcon: String { Self.stageIcons[min(care.stageIndex, Self.stageIcons.count - 1)] }
+    private static func costString(_ usd: Double) -> String {
+        String(format: "$%.2f", usd)
+    }
+
     private var stageColor: Color { Self.stageColors[min(care.stageIndex, Self.stageColors.count - 1)] }
 
     private var xpCaption: String {
