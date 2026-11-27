@@ -51,6 +51,7 @@ final class NativeUsageProbe: ObservableObject {
             var found: [OpenUsageClient.Provider] = []
             if let claude = await Self.probeClaude() { found.append(claude) }
             if let codex = await Self.probeCodex() { found.append(codex) }
+            if let go = await Self.probeOpenCodeGo() { found.append(go) }
             let result = found
             await MainActor.run { [weak self] in self?.providers = result }
         }
@@ -277,4 +278,73 @@ final class NativeUsageProbe: ObservableObject {
         }
         return String(decoding: bytes, as: UTF8.self)
     }
+    // MARK: - OpenCode Go (opencode.ai/zen/go/v1/usage)
+
+    /// The Go subscription publishes three allowance windows (rolling 5h /
+    /// weekly / monthly) at one read-only endpoint, authenticated with the
+    /// same API key the opencode CLI keeps in auth.json. Documented in
+    /// opencode.ai/docs/console/go and mirrored by several community widgets.
+    nonisolated private static func probeOpenCodeGo() async -> OpenUsageClient.Provider? {
+        guard let key = openCodeGoAPIKey() else { return nil }
+        var request = URLRequest(url: URL(string: "https://opencode.ai/zen/go/v1/usage")!)
+        request.timeoutInterval = 8
+        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("AgentPet", forHTTPHeaderField: "User-Agent")
+
+        var data: Data?
+        for attempt in 0..<2 {
+            guard let (d, response) = try? await URLSession.shared.data(for: request),
+                  let http = response as? HTTPURLResponse else {
+                if attempt < 1 { try? await Task.sleep(nanoseconds: 1_000_000_000); continue }
+                return nil
+            }
+            if http.statusCode == 200 { data = d; break }
+            if http.statusCode >= 500, attempt < 1 {
+                try? await Task.sleep(nanoseconds: 1_000_000_000); continue
+            }
+            return nil  // 401 unknown key / 403 no Go plan: provider drops out
+        }
+        guard let data, let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return nil }
+        return openCodeGoProvider(from: json)
+    }
+
+    /// Parses a zen/go/v1/usage body: {"usage": {"rolling"|"weekly"|"monthly":
+    /// {"status", "percent": 0-100 used, "resetsAt"}}}. resetsAt arrives as
+    /// epoch milliseconds on the wire today; resetDate() expects seconds.
+    nonisolated static func openCodeGoProvider(from json: [String: Any]) -> OpenUsageClient.Provider? {
+        guard let usage = json["usage"] as? [String: Any] else { return nil }
+        var windows: [OpenUsageClient.Window] = []
+        for (key, label, period) in [("rolling", "Session", 18_000.0),
+                                     ("weekly", "Weekly", 604_800.0),
+                                     ("monthly", "Monthly", 2_592_000.0)] {
+            guard let window = usage[key] as? [String: Any],
+                  let percent = window["percent"] as? Double else { continue }
+            var resets = window["resets_at"] ?? window["resetsAt"]
+            if let ms = resets as? Double, ms > 1_000_000_000_000 {
+                resets = ms / 1000  // epoch milliseconds -> seconds
+            }
+            windows.append(OpenUsageClient.Window(
+                label: label, fractionLeft: max(0, min(1, (100 - percent) / 100)),
+                resetsAt: OpenUsageClient.resetDate(resets), period: period))
+        }
+        guard !windows.isEmpty else { return nil }
+        return OpenUsageClient.Provider(id: "opencode-go", displayName: "OpenCode Go", plan: nil,
+                                        todayLabel: nil, windows: windows)
+    }
+
+    /// The opencode CLI login at ~/.local/share/opencode/auth.json keeps one
+    /// entry per provider; the Go subscription key sits under "opencode-go".
+    nonisolated private static func openCodeGoAPIKey() -> String? {
+        let path = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".local/share/opencode/auth.json").path
+        guard let data = FileManager.default.contents(atPath: path),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let entry = json["opencode-go"] as? [String: Any],
+              let key = entry["key"] as? String, !key.isEmpty else { return nil }
+        return key
+    }
+
+
 }

@@ -42,7 +42,6 @@ struct PetStatsView: View {
             header(state)
             xpBlock(state)
             achievementBlock
-            statGrid(state)
             ResourceHealthSection()
             usageBlock
             if let last = state.lastFedAt {
@@ -231,35 +230,6 @@ struct PetStatsView: View {
 
     // MARK: - Stat grid
 
-    private func statGrid(_ state: PetCareState) -> some View {
-        let cells: [(String, String, String)] = [
-            (NSLocalizedString("Today", comment: ""), CareFormat.tokens(state.tokensToday),
-             mealText(state.mealsToday)),
-            (NSLocalizedString("Streak", comment: ""), streakValue(state),
-             NSLocalizedString("days fed", comment: "")),
-            (NSLocalizedString("Lifetime", comment: ""), CareFormat.tokens(state.totalTokens),
-             NSLocalizedString("tokens eaten", comment: "")),
-            (NSLocalizedString("Sessions", comment: ""), "\(state.totalMeals)",
-             NSLocalizedString("completed", comment: "")),
-        ]
-        return LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-            ForEach(cells, id: \.0) { cell in
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(cell.0.uppercased())
-                        .font(.system(size: 8, weight: .semibold)).tracking(0.8)
-                        .foregroundStyle(.white.opacity(0.35))
-                    Text(verbatim: cell.1)
-                        .font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
-                    Text(verbatim: cell.2)
-                        .font(.system(size: 9)).foregroundStyle(.white.opacity(0.45))
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 9).padding(.vertical, 7)
-                .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.06)))
-            }
-        }
-    }
-
     // MARK: - 7-day trend
 
     // MARK: - Usage / limits
@@ -298,13 +268,4 @@ struct PetStatsView: View {
         return max(0, min(1, 1 - hours / 48))
     }
 
-    private func mealText(_ meals: Int) -> String {
-        meals == 1
-            ? NSLocalizedString("1 meal", comment: "")
-            : String(format: NSLocalizedString("%d meals", comment: ""), meals)
-    }
-
-    private func streakValue(_ s: PetCareState) -> String {
-        "\(s.streakDays)"
-    }
 }
