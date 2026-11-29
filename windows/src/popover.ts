@@ -13,6 +13,7 @@ import { projectLabel } from "./projectnames";
 import { elapsedString } from "./bubble";
 import { t } from "./i18n";
 import * as limits from "./limits";
+import * as health from "./health";
 
 const store = new SessionStore();
 const list = document.getElementById("pop-list")!;
@@ -90,6 +91,25 @@ function paintLimits() {
   wrap.style.display = shown.length ? "" : "none";
   const html = shown.map((p) =>
     `<div class="pop-limit"><div class="pop-limit-name">${esc(p.display_name)}</div>${limits.windowRowsHtml(p, true)}</div>`).join("");
+
+  const hw = document.getElementById("pop-health")!;
+  const hl = document.getElementById("pop-health-list")!;
+  const hc = document.getElementById("pop-health-clean")!;
+  const hs = health.cached();
+  hw.style.display = hs ? "" : "none";
+  if (hs) {
+    hl.innerHTML = health.rowsHtml(hs);
+    hc.innerHTML = health.cleanupHtml(hs);
+    const go = document.getElementById("health-clean-go") as HTMLButtonElement | null;
+    if (go) go.onclick = async () => {
+      const ids = [...document.querySelectorAll<HTMLInputElement>(".health-clean-check:checked")].map((c) => c.dataset.id || "").filter(Boolean);
+      if (!ids.length) return;
+      go.textContent = t("Cleaning…");
+      const freed = await health.applyCleanup(ids);
+      go.textContent = freed > 0 ? t("Freed %dM").replace("%d", String(Math.round(freed))) : t("Freed %dM").replace("%d", "0");
+      void health.refresh().then(paint);
+    };
+  }
   if (host.innerHTML !== html) host.innerHTML = html;
 }
 

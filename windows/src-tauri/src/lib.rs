@@ -7,6 +7,7 @@ pub mod jcode_usage;
 pub mod limits;
 pub mod server;
 pub mod statemap;
+pub mod resource_health;
 pub mod transcript;
 
 use std::sync::Mutex;
@@ -53,6 +54,17 @@ fn dlog(msg: &str) {
             let _ = writeln!(f, "[{ts}] {msg}");
         }
     }
+}
+
+
+#[tauri::command]
+fn get_resource_health() -> resource_health::ResourceHealth {
+    resource_health::probe()
+}
+
+#[tauri::command]
+fn apply_resource_cleanup(ids: Vec<String>) -> Result<f64, String> {
+    resource_health::apply_cleanup(&ids)
 }
 
 #[tauri::command]
@@ -699,6 +711,8 @@ pub fn run() {
             set_hit_rect,
             play_sound,
             get_limits,
+            get_resource_health,
+            apply_resource_cleanup,
             set_hit_parts
         ])
         .setup(|app| {
