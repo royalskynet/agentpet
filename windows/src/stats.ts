@@ -9,6 +9,7 @@ import { check } from "@tauri-apps/plugin-updater";
 import { relaunch, exit } from "@tauri-apps/plugin-process";
 import * as care from "./care";
 import * as limits from "./limits";
+import * as health from "./health";
 import * as usage from "./usage";
 import { savedSlug, getLibrary, petDisplayName } from "./catalog";
 import { t, getLang, setLang, type Lang } from "./i18n";
@@ -70,7 +71,7 @@ function paint() {
   const slug = currentSlug();
   const state = slug ? care.stateFor(slug) : care.emptyState();
   const html = cardHtml({
-    name: petName(slug), state, providers: limits.cached(),
+    name: petName(slug), state, providers: limits.cached(), health: health.cached(),
     costToday: usage.todayCostUSD(), costMonth: usage.monthlyCostUSD(), agents: usage.byAgent(), lang: getLang(),
   });
   if (html === lastHtml) return; // keep hover state + thumbnail when nothing changed
@@ -84,6 +85,15 @@ function paint() {
     b.onmouseenter = () => { hint.textContent = hintText(b.dataset.ach!, unlocked.has(b.dataset.ach!)); hint.classList.add("on"); };
     b.onmouseleave = () => { hint.textContent = idle; hint.classList.remove("on"); };
   });
+  const hgo = document.getElementById("sc-health-clean-go") as HTMLButtonElement | null;
+  if (hgo) hgo.onclick = async () => {
+    const ids = [...document.querySelectorAll<HTMLInputElement>(".health-clean-check:checked")].map((c) => c.dataset.id || "").filter(Boolean);
+    if (!ids.length) return;
+    hgo.textContent = t("Cleaning??");
+    const freed = await health.applyCleanup(ids);
+    hgo.textContent = freed > 0 ? t("Freed %dM").replace("%d", String(Math.round(freed))) : t("Freed %dM").replace("%d", "0");
+    void health.refresh().then(() => { lastHtml = ""; paint(); });
+  };
   fit();
 }
 
@@ -141,10 +151,12 @@ window.addEventListener("contextmenu", (e) => e.preventDefault());
 
 // Rust emits this right before showing the card; the pet window that was
 // right-clicked says which pet (split-pet windows each have their own).
-listen<string | null>("stats-shown", (e) => { petSlug = e.payload || null; lastHtml = ""; paint(); });
+listen<string | null>("stats-shown", (e) => { petSlug = e.payload || null; lastHtml = ""; void health.refresh().then(() => paint()); paint(); });
 listen("care-updated", () => paint());
 listen<Lang>("lang-changed", (e) => { setLang(e.payload); applyStatic(); lastHtml = ""; paint(); });
 setInterval(paint, 30_000); // hunger + "last fed" clocks
+setInterval(() => { void health.refresh().then(() => { lastHtml = ""; paint(); }); }, health.POLL_MS);
 
 applyStatic();
+void health.refresh().then(() => { lastHtml = ""; paint(); });
 paint();

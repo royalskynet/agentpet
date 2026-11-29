@@ -5,6 +5,7 @@
 
 import * as care from "./care";
 import * as limits from "./limits";
+import * as health from "./health";
 import { t } from "./i18n";
 import { agentLabel } from "./state";
 
@@ -64,6 +65,7 @@ export interface CardInput {
   name: string;
   state: care.CareState;
   providers: limits.LimitProvider[];
+  health?: health.ResourceHealth | null;
   costToday: number;
   costMonth: number;
   /// Per-agent token totals (usage.byAgent()); the section is hidden when empty.
@@ -113,6 +115,12 @@ export function cardHtml(inp: CardInput): string {
     ? `<div class="sc-sec"><span>${esc(t("Limits"))}</span></div>` +
       shown.map((p) => `<div class="sc-prov"><div class="sc-pname">${esc(p.display_name)}</div>${limits.windowRowsHtml(p, true)}</div>`).join("")
     : "";
+  const h = inp.health ?? null;
+  const healthHtml = h
+    ? `<div class="sc-sec"><span>${esc(t("HEALTH"))}</span></div>` +
+      health.rowsHtml(h) +
+      health.cleanupHtml(h).replace('id="health-clean-go"', 'id="sc-health-clean-go"')
+    : "";
 
   return `
   <div class="sc-head">
@@ -144,6 +152,7 @@ export function cardHtml(inp: CardInput): string {
   <div class="sc-sec"><span>${esc(t("Est. cost (Claude)"))}</span><b>${esc(t("Today %@ · Month %@").replace("%@", money(inp.costToday)).replace("%@", money(inp.costMonth)))}</b></div>
   ${agentsHtml}
   ${limitsHtml}
+  ${healthHtml}
   ${s.lastFedAt != null ? `<div class="sc-last"><span>${esc(t("Last fed"))}</span><span>${esc(relativeAgo(s.lastFedAt, now, inp.lang))}</span></div>` : ""}`;
 }
 
