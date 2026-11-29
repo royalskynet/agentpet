@@ -2,6 +2,10 @@
 
 上游：ntd4996/agentpet。本 fork 把右鍵 HUD 的代幣消耗/費用顯示換成 Mac 記憶體＋磁碟健康可视化，並加上 OpenCode Go 額度條。clawd-bot 造型、照顧/成就/XP 系統不動。
 
+## 平台支援
+
+**MAC HEALTH（記憶體/磁碟額度條與清理面板）僅支援 macOS。** 功能依賴 macOS 端 daemon `resource_guard.py`（讀寫 `~/.resource-guard/status.json`、白名單清理在 Python 端執行），Windows（Tauri）版不含此功能、無對應模組。Windows 版維持上游行為（代幣消耗/費用額度條）。若未來要支援 Windows，方向是先做唯讀的記憶體/磁碟用量顯示，清理白名單另行評估。
+
 ## 功能差異
 
 1. **MAC HEALTH 區塊**（右鍵 HUD）：記憶體（free%＋swap）與磁碟（可用 GB）兩條紅黃綠額度條；點健康列先浮出小清理按鈕，再開對應面板。記憶體清理列出可關閉的大型 App 與可重啟的白名單背景服務（預設不勾）；磁碟清理保留輕/重/極端三档方案，hover 可預覽內容，勾選後批次執行。資料與執行全部來自搭配 daemon `resource_guard.py`（ether-projects monorepo，每 60 秒寫 `~/.resource-guard/status.json`）；本 app 只讀快照、把勾選的 id 傳回 `resource_guard.py --apply --ids`，白名單與執行永遠在 Python 端，Swift 繞不過。
