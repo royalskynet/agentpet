@@ -107,7 +107,7 @@ export function cleanupHtml(h: ResourceHealth): string {
     </label>`;
   }).join("");
   return `<div class="pop-sec"><span class="pop-sec-label">${escH(t("Cleanup"))}</span>
-    <button class="linklike" id="health-clean-go">${escH(t("Free up"))}</button></div>${rows}`;
+    <button class="linklike" id="health-clean-go">${escH(t("Free disk"))}</button></div>${rows}`;
 }
 
 export async function applyCleanup(ids: string[]): Promise<number> {

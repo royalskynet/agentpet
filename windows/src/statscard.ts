@@ -88,21 +88,10 @@ export function cardHtml(inp: CardInput): string {
   const fullColor = full > 0.5 ? "#30d158" : full > 0.25 ? "#ff9f0a" : "#ff453a";
   const hunger = care.hunger(s, new Date(now));
   const unlocked = new Set(s.unlockedAchievements || []);
-  const days = care.recentDays(s, 7, new Date(now));
-  const peak = Math.max(1, ...days.map((d) => d.tokens));
-  const meals = s.mealsToday === 1 ? t("1 meal") : t("%d meals").replace("%d", String(s.mealsToday));
-  const money = (v: number) => `$${v.toFixed(2)}`;
   const nf = new Intl.NumberFormat();
-
-  const cell = (label: string, value: string, sub: string) =>
-    `<div class="sc-cell"><div class="sc-cl">${esc(t(label).toUpperCase())}</div>` +
-    `<div class="sc-cv">${esc(value)}</div><div class="sc-cs">${esc(sub)}</div></div>`;
 
   const badges = care.ACHIEVEMENTS.map((a) =>
     `<span class="sc-badge${unlocked.has(a) ? " on" : ""}" data-ach="${a}" style="${unlocked.has(a) ? `color:${color}` : ""}">${care.ACH_ICON[a]}</span>`).join("");
-
-  const bars = days.map((d, i) =>
-    `<div class="sc-bw" title="${esc(tokenString(d.tokens))}"><div class="sc-bar" style="height:${Math.max(3, Math.round((d.tokens / peak) * 34))}px;background:${color};opacity:${i === days.length - 1 ? 1 : 0.4}"></div><div class="sc-bl">${esc(d.label)}</div></div>`).join("");
 
   const agentRows = (inp.agents || []).slice(0, 6);
   const agentsHtml = agentRows.length
@@ -141,15 +130,6 @@ export function cardHtml(inp: CardInput): string {
   <div class="sc-sec"><span>${esc(t("Achievements"))}</span><b>${unlocked.size} / ${care.ACHIEVEMENTS.length}</b></div>
   <div class="sc-badges">${badges}</div>
   <div class="sc-hint" id="sc-hint">${esc(t("Hover a badge to see how to unlock it"))}</div>
-  <div class="sc-grid">
-    ${cell("Today", tokenString(s.tokensToday), meals)}
-    ${cell("Streak", String(s.streakDays), t("days fed"))}
-    ${cell("Lifetime", tokenString(s.totalTokens), t("tokens eaten"))}
-    ${cell("Sessions", String(s.totalMeals), t("completed"))}
-  </div>
-  <div class="sc-sec"><span>${esc(t("Burn, last 7 days"))}</span><b>${esc(tokenString(days.reduce((a, d) => a + d.tokens, 0)))}</b></div>
-  <div class="sc-chart">${bars}</div>
-  <div class="sc-sec"><span>${esc(t("Est. cost (Claude)"))}</span><b>${esc(t("Today %@ · Month %@").replace("%@", money(inp.costToday)).replace("%@", money(inp.costMonth)))}</b></div>
   ${agentsHtml}
   ${limitsHtml}
   ${healthHtml}
