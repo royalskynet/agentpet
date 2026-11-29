@@ -195,6 +195,7 @@ listen("popover-shown", () => {
   size.value = localStorage.getItem("ap_pet_size") || "100";
   invoke<boolean>("get_pet_visible").then((v) => { showPet.checked = v; }).catch(() => {});
   emit("sessions-request", null);
+  void health.refresh().then(() => paintAndFit());
   paintAndFit();
 });
 emit("sessions-request", null);
@@ -214,5 +215,7 @@ const origPaint = paint;
 function paintAndFit() { origPaint(); fitWindow(); }
 
 setInterval(paintAndFit, 1000); // live elapsed + prune
+setInterval(() => { void health.refresh().then(paintAndFit); }, health.POLL_MS);
 applyStatic();
+void health.refresh().then(paintAndFit);
 paintAndFit();
