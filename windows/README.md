@@ -99,6 +99,16 @@ npm install
 npm run tauri build    # NSIS installer + MSI in src-tauri/target/release/bundle
 ```
 
+For a bare exe without the installers:
+
+```bash
+npm run build && cargo build --release --features custom-protocol --manifest-path src-tauri/Cargo.toml
+```
+
+`--features custom-protocol` is required: without it Tauri's `dev` cfg is on,
+the exe loads `devUrl` (localhost:1420) instead of the embedded dist, and every
+window shows ERR_CONNECTION_REFUSED.
+
 ## Build via CI (no Windows machine needed)
 
 `.github/workflows/windows-build.yml` builds the installers on `windows-latest`:

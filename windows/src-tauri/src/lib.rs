@@ -314,8 +314,10 @@ fn play_sound(event: String) {
 #[tauri::command]
 async fn get_limits() -> Vec<limits::LimitProvider> {
     // default_paths() only reads a cache (no wsl.exe), so it is cheap; the file
-    // reads themselves run on the blocking pool inside probe_claude.
-    limits::probe_claude(limits::default_paths()).await.into_iter().collect()
+    // reads themselves run on the blocking pool inside each probe.
+    let claude = limits::probe_claude(limits::default_paths()).await;
+    let codex = limits::probe_codex(limits::default_codex_paths()).await;
+    [claude, codex].into_iter().flatten().collect()
 }
 
 #[tauri::command]

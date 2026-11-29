@@ -35,7 +35,7 @@ export function cached(): LimitProvider[] {
 
 /// Providers the backend can probe. Hiding all of them is a real off switch:
 /// no credential read and no API call happen at all.
-const KNOWN_PROVIDERS = ["claude"];
+const KNOWN_PROVIDERS = ["claude", "codex"];
 
 /// Asks Rust for fresh limits. A failed probe (offline, expired sign-in) keeps
 /// nothing: stale numbers would make the pet worry about an old window.

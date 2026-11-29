@@ -1,12 +1,13 @@
 //! Subscription limits read straight from the provider, a port of the macOS
-//! `NativeUsageProbe` (Claude half) + `JcodeClaudeAuth`.
+//! `NativeUsageProbe` + `JcodeClaudeAuth`.
 //!
-//! Token sources, best first: Claude Code's `~/.claude/.credentials.json`, then
-//! jcode's active Claude account in `~/.jcode/auth.json` (reached over
-//! `\\wsl.localhost` when jcode runs in WSL). Read-only: only the short-lived
-//! access token is used, never the refresh token, nothing is written back, and
-//! the token stays in Rust (the webview only sees percentages and reset times).
-//! simplify: Claude only; the Codex `wham/usage` probe is the upgrade path.
+//! Claude token sources, best first: Claude Code's `~/.claude/.credentials.json`,
+//! then jcode's active Claude account in `~/.jcode/auth.json` (reached over
+//! `\\wsl.localhost` when jcode runs in WSL). Codex reads
+//! `~/.codex/auth.json` against the ChatGPT `wham/usage` endpoint.
+//! Read-only: only the short-lived access token is used, never the refresh
+//! token, nothing is written back, and the token stays in Rust (the webview
+//! only sees percentages and reset times).
 
 use serde::Serialize;
 use serde_json::Value;
@@ -14,6 +15,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 const USAGE_URL: &str = "https://api.anthropic.com/api/oauth/usage";
+const CODEX_USAGE_URL: &str = "https://chatgpt.com/backend-api/wham/usage";
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct LimitWindow {
@@ -190,6 +192,120 @@ async fn probe_with(client: &reqwest::Client, token: &str) -> Option<LimitProvid
     None
 }
 
+// ---- Codex (chatgpt.com/backend-api/wham/usage) ---------------------------------
+
+/// Codex CLI `auth.json`: `{"tokens": {"access_token", "account_id", ...}}`.
+/// The access token is a short-lived JWT the CLI itself refreshes; there is no
+/// usable expiry field, so the API call is the real check (same as macOS).
+pub fn codex_auth(data: &[u8]) -> Option<(String, Option<String>)> {
+    let json: Value = serde_json::from_slice(data).ok()?;
+    let tokens = json.get("tokens")?;
+    let access = tokens.get("access_token")?.as_str()?;
+    if access.is_empty() {
+        return None;
+    }
+    let account = tokens.get("account_id").and_then(Value::as_str).map(String::from);
+    Some((access.to_string(), account))
+}
+
+/// Codex CLI sign-in files, in the macOS probe's order.
+pub fn default_codex_paths() -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    if let Some(home) = dirs::home_dir() {
+        paths.push(home.join(".codex").join("auth.json"));
+        paths.push(home.join(".config").join("codex").join("auth.json"));
+    }
+    paths
+}
+
+/// Parses a `wham/usage` body plus the `x-codex-*-used-percent` response
+/// headers (`header_used[0]` = primary, `[1]` = secondary). The body windows
+/// carry the same used-percent plus reset timing.
+pub fn codex_provider(json: &Value, now_secs: f64, header_used: [Option<f64>; 2]) -> Option<LimitProvider> {
+    let rate_limit = json.get("rate_limit");
+    let mut windows = Vec::new();
+    for (idx, body_key, label) in
+        [(0_usize, "primary_window", "Session"), (1, "secondary_window", "Weekly")]
+    {
+        let window = rate_limit.and_then(|r| r.get(body_key));
+        let used = header_used[idx]
+            .or_else(|| window.and_then(|w| w.get("used_percent")).and_then(Value::as_f64));
+        let Some(used_pct) = used else { continue };
+        // The API sends an absolute `reset_at` (epoch) and a relative
+        // `reset_after_seconds`; `resets_in_seconds` is kept as a fallback.
+        let mut resets_at = window.and_then(|w| w.get("reset_at")).and_then(|v| match v {
+            Value::String(s) => Some(s.clone()),
+            Value::Number(n) => n.as_f64().map(|f| if f.fract() == 0.0 { format!("{f:.0}") } else { n.to_string() }),
+            _ => None,
+        });
+        if resets_at.is_none() {
+            let rel = window
+                .and_then(|w| w.get("reset_after_seconds").or_else(|| w.get("resets_in_seconds")))
+                .and_then(Value::as_f64);
+            if let Some(secs) = rel {
+                resets_at = Some(format!("{}", now_secs + secs));
+            }
+        }
+        let period = window
+            .and_then(|w| w.get("limit_window_seconds"))
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0);
+        windows.push(LimitWindow {
+            label: label.into(),
+            fraction_left: ((100.0 - used_pct) / 100.0).clamp(0.0, 1.0),
+            resets_at,
+            period,
+        });
+    }
+    if windows.is_empty() {
+        return None;
+    }
+    Some(LimitProvider { id: "codex".into(), display_name: "Codex".into(), windows })
+}
+
+/// Reads the first usable Codex auth file, then calls `wham/usage`. None when
+/// signed out or the network is down; the UI then just shows nothing.
+pub async fn probe_codex(paths: Vec<PathBuf>) -> Option<LimitProvider> {
+    let (token, account_id) = tauri::async_runtime::spawn_blocking(move || {
+        paths.iter().find_map(|p| std::fs::read(p).ok().and_then(|d| codex_auth(&d)))
+    })
+    .await
+    .ok()??;
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
+    let client = reqwest::Client::builder().timeout(Duration::from_secs(8)).build().ok()?;
+    for attempt in 0..2 {
+        let mut req = client
+            .get(CODEX_USAGE_URL)
+            .bearer_auth(&token)
+            .header("Accept", "application/json")
+            .header("User-Agent", "AgentPet");
+        if let Some(account) = &account_id {
+            req = req.header("ChatGPT-Account-Id", account);
+        }
+        let retry = match req.send().await {
+            Ok(r) if r.status().is_success() => {
+                let header_used = [
+                    r.headers().get("x-codex-primary-used-percent"),
+                    r.headers().get("x-codex-secondary-used-percent"),
+                ]
+                .map(|h| h.and_then(|v| v.to_str().ok()).and_then(|s| s.parse::<f64>().ok()));
+                let body = r.bytes().await.ok()?;
+                let json: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+                return codex_provider(&json, now_secs(), header_used);
+            }
+            Ok(r) => r.status().is_server_error(),
+            Err(_) => true,
+        };
+        if !retry || attempt == 1 {
+            return None;
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -281,6 +397,49 @@ mod tests {
         assert_eq!(p.windows[0].fraction_left, 0.0);
         assert_eq!(p.windows[0].resets_at, None);
         assert_eq!(claude_provider(&json!({"error": "x"})), None);
+    }
+
+    #[test]
+    fn codex_auth_reads_tokens_shape() {
+        let ok = serde_json::to_vec(&json!({
+            "tokens": {"access_token": "at", "account_id": "acc-1", "refresh_token": "rt"}
+        }))
+        .unwrap();
+        assert_eq!(codex_auth(&ok), Some(("at".to_string(), Some("acc-1".to_string()))));
+        let no_account = serde_json::to_vec(&json!({"tokens": {"access_token": "at"}})).unwrap();
+        assert_eq!(codex_auth(&no_account), Some(("at".to_string(), None)));
+        assert_eq!(codex_auth(b"not json"), None);
+        assert_eq!(codex_auth(&serde_json::to_vec(&json!({})).unwrap()), None);
+        assert_eq!(codex_auth(&serde_json::to_vec(&json!({"tokens": {"access_token": ""}})).unwrap()), None);
+    }
+
+    #[test]
+    fn codex_headers_win_body_fills_reset() {
+        let body = json!({"rate_limit": {
+            "primary_window": {"used_percent": 10.0, "reset_at": 1_800_003_600.0, "limit_window_seconds": 18_000.0},
+            "secondary_window": {"used_percent": 40.0, "reset_after_seconds": 300.0, "limit_window_seconds": 604_800.0}
+        }});
+        let p = codex_provider(&body, 1_800_000_000.0, [Some(25.0), None]).unwrap();
+        assert_eq!(p.id, "codex");
+        assert_eq!(p.windows.len(), 2);
+        // Header percent overrides the body's used_percent.
+        assert!((p.windows[0].fraction_left - 0.75).abs() < 1e-9);
+        assert_eq!(p.windows[0].resets_at.as_deref(), Some("1800003600"));
+        assert_eq!(p.windows[0].period, 18_000.0);
+        // Body percent is used when the header is missing; relative reset
+        // becomes an absolute epoch-seconds string for the webview.
+        assert!((p.windows[1].fraction_left - 0.60).abs() < 1e-9);
+        assert_eq!(p.windows[1].resets_at.as_deref(), Some("1800000300"));
+    }
+
+    #[test]
+    fn codex_empty_when_no_windows() {
+        assert_eq!(codex_provider(&json!({"rate_limit": {}}), 0.0, [None, None]), None);
+        assert_eq!(codex_provider(&Value::Null, 0.0, [None, None]), None);
+        // Headers alone still produce rows (period unknown -> 0).
+        let p = codex_provider(&Value::Null, 0.0, [Some(50.0), None]).unwrap();
+        assert_eq!(p.windows.len(), 1);
+        assert_eq!(p.windows[0].period, 0.0);
     }
 
     #[test]
