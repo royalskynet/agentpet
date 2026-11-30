@@ -306,6 +306,26 @@ pub async fn probe_codex(paths: Vec<PathBuf>) -> Option<LimitProvider> {
     None
 }
 
+/// Runs only the probes whose provider id is in `enabled`. A disabled
+/// provider's probe is never created, so its credential files are never read.
+pub async fn probe_enabled<C, CF, X, XF>(enabled: &[String], claude: C, codex: X) -> Vec<LimitProvider>
+where
+    C: FnOnce() -> CF,
+    CF: std::future::Future<Output = Option<LimitProvider>>,
+    X: FnOnce() -> XF,
+    XF: std::future::Future<Output = Option<LimitProvider>>,
+{
+    let on = |id: &str| enabled.iter().any(|e| e == id);
+    let mut out = Vec::new();
+    if on("claude") {
+        out.extend(claude().await);
+    }
+    if on("codex") {
+        out.extend(codex().await);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -453,5 +473,36 @@ mod tests {
         let got = candidate_tokens(&[dir.join("missing.json"), cc, jc], NOW);
         assert_eq!(got, vec!["same".to_string()]);
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    fn provider(id: &str) -> LimitProvider {
+        LimitProvider { id: id.into(), display_name: id.into(), windows: vec![] }
+    }
+
+    #[test]
+    fn disabled_claude_is_never_probed() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        // Only Claude is detected (Codex finds nothing), but Claude is disabled.
+        let claude_ran = AtomicBool::new(false);
+        let got = tauri::async_runtime::block_on(probe_enabled(
+            &["codex".to_string()],
+            || {
+                claude_ran.store(true, Ordering::SeqCst);
+                async { Some(provider("claude")) }
+            },
+            || async { None },
+        ));
+        assert!(got.is_empty());
+        assert!(!claude_ran.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn enabled_providers_are_probed() {
+        let got = tauri::async_runtime::block_on(probe_enabled(
+            &["claude".to_string(), "codex".to_string()],
+            || async { Some(provider("claude")) },
+            || async { Some(provider("codex")) },
+        ));
+        assert_eq!(got.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["claude", "codex"]);
     }
 }

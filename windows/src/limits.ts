@@ -33,8 +33,8 @@ export function cached(): LimitProvider[] {
   } catch { return []; }
 }
 
-/// Providers the backend can probe. Hiding all of them is a real off switch:
-/// no credential read and no API call happen at all.
+/// Providers the backend can probe. Only visible ones are passed to
+/// `get_limits`, so a hidden provider's sign-in is never read.
 const KNOWN_PROVIDERS = ["claude", "codex"];
 
 /// Asks Rust for fresh limits. A failed probe (offline, expired sign-in) keeps
@@ -42,9 +42,14 @@ const KNOWN_PROVIDERS = ["claude", "codex"];
 export async function refresh(): Promise<LimitProvider[]> {
   // Everything hidden: skip the probe and keep the cached entries, so Settings
   // still lists the provider and the user can switch it back on.
-  if (KNOWN_PROVIDERS.every((id) => !isVisible(id))) return cached();
-  let found: LimitProvider[] = [];
-  try { found = await invoke<LimitProvider[]>("get_limits"); } catch { found = []; }
+  const enabled = KNOWN_PROVIDERS.filter((id) => isVisible(id));
+  if (!enabled.length) return cached();
+  let probed: LimitProvider[] = [];
+  try { probed = await invoke<LimitProvider[]>("get_limits", { enabled }); } catch { probed = []; }
+  // Hidden providers weren't probed: keep their cached entries so Settings
+  // still lists them and their toggle doesn't depend on this probe.
+  const found = [...cached().filter((p) => !enabled.includes(p.id)), ...probed]
+    .sort((a, b) => KNOWN_PROVIDERS.indexOf(a.id) - KNOWN_PROVIDERS.indexOf(b.id));
   localStorage.setItem(CACHE_KEY, JSON.stringify(found));
   localStorage.setItem(AT_KEY, String(Date.now()));
   return found;
