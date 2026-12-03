@@ -186,8 +186,8 @@ function renderLimits(providers: limits.LimitProvider[]) {
   const sub = document.getElementById("limits-sub");
   if (!list) return;
   if (sub) sub.textContent = t(providers.length
-    ? "Read directly from your Claude Code / jcode sign-in."
-    : "Read directly from your Claude Code / jcode sign-in. None found yet.");
+    ? "Read directly from your Claude Code / jcode / Codex sign-in."
+    : "Read directly from your Claude Code / jcode / Codex sign-in. None found yet.");
   const escH = (s: string) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
   list.innerHTML = providers.map((p) => {
     const on = limits.isVisible(p.id);
